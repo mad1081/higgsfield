@@ -94,13 +94,15 @@ class MemoryStore:
         value = cand["value"]
         mtype = cand["type"]
         confidence = cand["confidence"]
+        subject = cand.get("subject", "user")
 
-        # Events accumulate; everything else evolves by key.
+        # Events accumulate; everything else evolves by (subject, key) so a fact
+        # about one person never supersedes the same-topic fact about another.
         if mtype != "event":
             existing = conn.execute(
-                "SELECT * FROM memories WHERE active=1 AND key=? AND "
+                "SELECT * FROM memories WHERE active=1 AND key=? AND subject=? AND "
                 "((user_id IS NOT NULL AND user_id=?) OR (user_id IS NULL AND session_id=?))",
-                (key, req.user_id, req.session_id),
+                (key, subject, req.user_id, req.session_id),
             ).fetchall()
             for row in existing:
                 if self._same_value(row, value, vec):
@@ -133,9 +135,10 @@ class MemoryStore:
             (value, new_conf, _now(), pack(vec) if vec else row["embedding"], row["id"]),
         )
         conn.execute("DELETE FROM memories_fts WHERE mem_id=?", (row["id"],))
+        prefix = "" if row["subject"] == "user" else f"{row['subject']} "
         conn.execute(
             "INSERT INTO memories_fts (mem_id, text) VALUES (?, ?)",
-            (row["id"], f"{row['key']} {value}"),
+            (row["id"], f"{prefix}{row['key']} {value}"),
         )
 
     def _supersede(self, conn, mem_id: str) -> None:
@@ -146,15 +149,20 @@ class MemoryStore:
 
     def _insert(self, conn, req, scope, turn_id, ts, cand, vec, supersedes=None) -> str:
         mem_id = str(uuid.uuid4())
-        text = f"{cand['key']} {cand['value']}"
+        subject = cand.get("subject", "user")
+        # Third-party subjects are indexed too, so "where does my sister live"
+        # can retrieve her facts by name.
+        prefix = "" if subject == "user" else f"{subject} "
+        text = f"{prefix}{cand['key']} {cand['value']}"
         conn.execute(
-            "INSERT INTO memories (id, user_id, session_id, type, key, value, "
+            "INSERT INTO memories (id, user_id, session_id, subject, type, key, value, "
             "confidence, source_session, source_turn, created_at, updated_at, "
-            "supersedes, active, text, embedding) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "supersedes, active, text, embedding) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 mem_id,
                 req.user_id,
                 req.session_id,
+                subject,
                 cand["type"],
                 cand["key"],
                 cand["value"],

@@ -4,10 +4,55 @@ Iteration history for the memory service. Each entry records *what changed*,
 *why*, *what I observed* (with metrics from the `fixtures/` self-eval), and
 *what was still broken* going into the next iteration.
 
-The self-eval metric throughout is **probes passed / total** from
-`tests/test_recall_quality.py`, run in **degraded mode** (no API keys: rule-based
-extraction + BM25-only retrieval). Degraded mode is the hardest setting for the
-pipeline, so it's the honest floor; the LLM + embedding path scores higher.
+Two self-eval surfaces are referenced below:
+- the hermetic unit fixture `tests/test_recall_quality.py` (no API keys; rule-based
+  + BM25), reported as *probes passed / total*; and
+- from v1.0 on, an **adversarial harness** (`eval/run_eval.py` against the live
+  full LLM + embedding pipeline, graded by **deterministic checks + an
+  LLM-as-judge**), reported as `det / judge / hallucinations`. Numbers are logged
+  to `eval/results.jsonl`.
+
+---
+
+## v1.1 — Subject-aware extraction & recall
+
+**What changed**
+- Added a **`subject`** dimension to every memory: `"user"` for the user, or the
+  named third party (`"friend dave"`, `"sister maya"`) for facts the user states
+  about other people.
+- Extraction now attributes each memory to its subject. Supersession is scoped by
+  `(subject, key)`, so a fact about one person can't overwrite the same-topic fact
+  about another.
+- `/recall` separates the user's own facts ("## Known facts about this user") from
+  third-party facts ("## About people they know"), instead of dumping everything
+  under the user's header.
+
+**Why**
+Building an **adversarial eval** (8 scenarios that try to break the *full* LLM
+pipeline, not the fallback) surfaced two failures that the easy fixture hid:
+- *Attribution:* a friend's job/city leaked into the user's "known facts."
+- *Mis-attribution:* facts about a sister ("Maya is a pediatrician in Toronto")
+  were stored as the **user's** facts (user "lives in Toronto"), which then
+  produced a multi-hop hallucination.
+
+Both traced to one missing concept — the system had no idea *who a fact was about*.
+
+**Result** (`eval/scenarios_hard.json`, full OpenAI pipeline, LLM-judge):
+
+| | deterministic | judge correct | hallucinations |
+|---|---|---|---|
+| v1.0 | 7/9 | 8/9 | 1 |
+| **v1.1** | **9/9** | **9/9** | **0** |
+
+Verified at the storage layer: Maya's facts now carry `subject="sister maya"` and
+never appear as the user's; the attribution probes pass; the multi-hop trip
+question resolves to Toronto with no hallucination. Unit suite stays 17/17.
+
+**Next**
+- Subject strings aren't canonicalized yet (`"sister"` vs `"sister maya"` are
+  distinct). v1.2: entity resolution + explicit multi-hop linking
+  ("my sister" → Maya → Maya.location) so chaining is robust under tight budgets
+  rather than relying on the reader to connect surfaced facts.
 
 ---
 

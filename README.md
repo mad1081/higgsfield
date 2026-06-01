@@ -129,15 +129,21 @@ serializes writes (cheap at this scale) while WAL lets reads proceed.
 
 ```json
 { "memories": [
-  { "type": "fact|preference|opinion|event",
+  { "subject": "user",            // who the fact is about (v1.1)
+    "type": "fact|preference|opinion|event",
     "key": "employment",          // canonical snake_case topic id
     "value": "Works at Notion as a PM",
     "confidence": 0.9 }
 ]}
 ```
 
-The prompt is engineered around three ideas:
+The prompt is engineered around four ideas:
 
+- **Subject attribution (v1.1).** Each memory is tagged with *who it is about* —
+  `"user"`, or a named third party (`"sister maya"`, `"friend dave"`). Facts the
+  user states about other people are never folded into the user's own facts. This
+  fixed a class of failures where a friend's job leaked into the user's profile,
+  or a sister's city was mis-stored as the user's. See the v1.1 CHANGELOG entry.
 - **Canonical keys.** The model is told to emit a *stable* snake_case key per
   real-world topic (`employment`, `location`, `pet_name`, `opinion_typescript`)
   so that a later statement on the same topic collides on the same key. This key
@@ -185,12 +191,14 @@ End-to-end for `POST /recall` (`src/memory_service/recall.py`):
 
 When the budget is tight, the order is deliberate:
 
-1. **Stable user facts first** (`fact`, `preference`), ranked by *relevance then
-   confidence*. These are the highest-value, longest-lived context — who the user
-   *is*. Facts get up to **70%** of the budget.
-2. **Opinions next** — useful stance context, but mutable and lower-stakes than
-   facts.
-3. **Query-relevant episodes last** (events, recent turns), ranked by *relevance
+1. **The user's own stable facts first** (`fact`/`preference` with
+   `subject="user"`), ranked by *relevance then confidence*. The highest-value,
+   longest-lived context — who the user *is*. Facts get up to **70%** of the budget.
+2. **The user's opinions next** — useful stance context, but mutable.
+3. **Facts about people they know** (`subject != "user"`) in a separate
+   "## About people they know" section, so a friend's or relative's facts inform
+   multi-hop questions without ever masquerading as the user's own.
+4. **Query-relevant episodes last** (events, recent turns), ranked by *relevance
    then recency*, filling whatever budget remains.
 
 Rationale: a frozen LLM reading this context benefits most from durable identity
@@ -214,8 +222,10 @@ embedding API round-trip.
 
 ## 5. Fact evolution
 
-Memories are keyed by `(scope, key)`, `scope = user_id` (or `session:<id>` when no
-user). On ingest, each extracted memory is reconciled (`memory_store.py`):
+Memories are keyed by `(scope, subject, key)`, `scope = user_id` (or
+`session:<id>` when no user), `subject` = who the fact is about (v1.1). Scoping by
+subject means a fact about the user's sister never supersedes the same-topic fact
+about the user. On ingest, each extracted memory is reconciled (`memory_store.py`):
 
 - **Reinforce** — if the new value is near-identical to an active memory on the
   same key (case-insensitive string match, or embedding cosine ≥ 0.93): bump
@@ -334,8 +344,8 @@ python eval/run_eval.py --scenarios eval/scenarios_hard.json --tag my-run
 It loads keys from `.env`, prints a per-category report, and appends a summary to
 `eval/results.jsonl`. `eval/scenarios_hard.json` targets attribution, supersession
 across varying keys, needle-in-haystack, multi-hop chains, opinion arcs, budget
-triage, numeric aggregation, and temporal ordering. v1.0 baseline:
-**7/9 deterministic, 8/9 judge, 1 hallucination.**
+triage, numeric aggregation, and temporal ordering. Current baseline:
+**v1.1 = 9/9 deterministic, 9/9 judge, 0 hallucinations** (v1.0 was 7/9 / 8/9 / 1).
 
 ---
 
@@ -402,3 +412,5 @@ docstring explaining its role; this is the 30-second tour:
 - Only **active** memories are recalled; superseded rows are kept for inspection.
 - Scope isolation by `user_id` (or `session_id` when null) is a hard boundary —
   don't widen a query's scope without updating the README's scoping section.
+- `subject` distinguishes the user from third parties; only `subject="user"`
+  facts belong under "Known facts about this user". Don't collapse the distinction.

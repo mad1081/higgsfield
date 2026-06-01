@@ -87,6 +87,7 @@ class SearchResponse(BaseModel):
 class MemoryOut(BaseModel):
     id: str
     type: str
+    subject: str = "user"
     key: str
     value: str
     confidence: float

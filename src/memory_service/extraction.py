@@ -23,6 +23,12 @@ _SYSTEM = """You extract durable, structured memories about a user from a \
 conversation turn. Return ONLY JSON: {"memories": [ ... ]}.
 
 Each memory object has:
+- "subject": WHO the memory is about. Use "user" for the user themselves.
+    For a fact the user states about ANOTHER person, use that person's name or
+    relationship as the subject (e.g. "sister Maya", "friend Dave", "wife Elena").
+    CRITICAL: never attribute a third party's facts to the user. "My sister Maya
+    lives in Toronto" -> {subject:"sister Maya", key:"location", value:"Lives in Toronto"},
+    NOT subject "user". Only the user's own facts get subject "user".
 - "type": one of "fact", "preference", "opinion", "event".
     fact        = stable personal fact (job, location, family, pets, name).
     preference  = a like/dislike or working style ("prefers concise answers").
@@ -98,8 +104,10 @@ def _normalize(result: Any) -> list[dict[str, Any]] | None:
             conf = float(it.get("confidence", 0.7))
         except (TypeError, ValueError):
             conf = 0.7
+        subject = str(it.get("subject", "user")).strip().lower() or "user"
         out.append(
             {
+                "subject": subject[:60],
                 "type": mtype,
                 "key": key[:80],
                 "value": value[:500],
@@ -147,7 +155,8 @@ def _rule_based(messages: list[dict[str, str]]) -> list[dict[str, Any]]:
             if (key, value.lower()) in seen:
                 continue
             seen.add((key, value.lower()))
-            out.append({"type": mtype, "key": key, "value": value, "confidence": 0.6})
+            out.append({"subject": "user", "type": mtype, "key": key,
+                        "value": value, "confidence": 0.6})
     return out
 
 

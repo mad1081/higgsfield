@@ -55,6 +55,7 @@ class Item:
     turn_id: str
     text: str
     mtype: str
+    subject: str = "user"
     score: float = 0.0
     confidence: float = 0.7
     timestamp: str = ""
@@ -183,6 +184,7 @@ class Recall:
                     turn_id=row["source_turn"] or "",
                     text=row["value"],
                     mtype=row["type"],
+                    subject=row["subject"],
                     score=mem_scores.get(mem_id, 0.0),
                     confidence=row["confidence"],
                     timestamp=row["created_at"],
@@ -213,20 +215,24 @@ class Recall:
         if not items:
             return {"context": "", "citations": []}
 
-        facts = [i for i in items if i.mtype in _FACT_TYPES]
-        opinions = [i for i in items if i.mtype == "opinion"]
+        is_self = lambda i: i.subject == "user"
+        self_facts = [i for i in items if i.mtype in _FACT_TYPES and is_self(i)]
+        opinions = [i for i in items if i.mtype == "opinion" and is_self(i)]
+        other_facts = [i for i in items if i.mtype != "event" and not is_self(i)]
         episodes = [i for i in items if i.mtype in ("event", "turn")]
 
-        # Priority: stable facts (by relevance, then confidence) -> opinions ->
-        # query-relevant episodes (by relevance, then recency).
-        facts.sort(key=lambda i: (i.score, i.confidence), reverse=True)
+        # Priority: the user's own stable facts (relevance, then confidence) ->
+        # their opinions -> facts about people they know (kept separate so they
+        # never masquerade as the user's facts) -> query-relevant episodes.
+        self_facts.sort(key=lambda i: (i.score, i.confidence), reverse=True)
         opinions.sort(key=lambda i: (i.score, i.confidence), reverse=True)
+        other_facts.sort(key=lambda i: (i.score, i.confidence), reverse=True)
         episodes.sort(key=lambda i: (i.score, i.timestamp), reverse=True)
 
         budget = max(64, max_tokens)
         used = 0
         citations = []
-        fact_lines, opinion_lines, episode_lines = [], [], []
+        fact_lines, opinion_lines, other_lines, episode_lines = [], [], [], []
 
         def take(item, bucket, prefix=""):
             nonlocal used
@@ -242,9 +248,9 @@ class Recall:
             )
             return True
 
-        # Facts get up to ~70% of the budget; the rest goes to episodes.
+        # User facts/opinions/known-people share ~70% of the budget; episodes fill the rest.
         fact_budget = int(budget * 0.7)
-        for it in facts:
+        for it in self_facts:
             if used >= fact_budget:
                 break
             take(it, fact_lines)
@@ -252,13 +258,17 @@ class Recall:
             if used >= fact_budget:
                 break
             take(it, opinion_lines)
+        for it in other_facts:
+            if used >= fact_budget:
+                break
+            take(it, other_lines, prefix=f"{it.subject}: ")
         for it in episodes:
             date = (it.timestamp or "")[:10]
             prefix = f"[{date}] " if date else ""
             if not take(it, episode_lines, prefix):
                 break
 
-        context = _format(fact_lines, opinion_lines, episode_lines)
+        context = _format(fact_lines, opinion_lines, other_lines, episode_lines)
         return {"context": context, "citations": citations}
 
     def search(self, query, user_id, session_id, limit=10):
@@ -271,7 +281,7 @@ class Recall:
                     "score": round(it.score, 4),
                     "session_id": it.session_id,
                     "timestamp": it.timestamp,
-                    "metadata": {"type": it.mtype, **it.extra},
+                    "metadata": {"type": it.mtype, "subject": it.subject, **it.extra},
                 }
             )
         return results
@@ -295,12 +305,14 @@ def _summarize_turn(text: str, limit: int = 240) -> str:
     return text if len(text) <= limit else text[:limit] + "…"
 
 
-def _format(fact_lines, opinion_lines, episode_lines) -> str:
+def _format(fact_lines, opinion_lines, other_lines, episode_lines) -> str:
     blocks = []
     if fact_lines:
         blocks.append("## Known facts about this user\n" + "\n".join(fact_lines))
     if opinion_lines:
         blocks.append("## Stated opinions\n" + "\n".join(opinion_lines))
+    if other_lines:
+        blocks.append("## About people they know\n" + "\n".join(other_lines))
     if episode_lines:
         blocks.append("## Relevant from recent conversations\n" + "\n".join(episode_lines))
     return "\n\n".join(blocks)

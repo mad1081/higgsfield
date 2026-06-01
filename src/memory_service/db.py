@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS memories (
     id             TEXT PRIMARY KEY,
     user_id        TEXT,
     session_id     TEXT,
+    subject        TEXT NOT NULL DEFAULT 'user',
     type           TEXT NOT NULL,
     key            TEXT NOT NULL,
     value          TEXT NOT NULL,
@@ -53,7 +54,7 @@ CREATE TABLE IF NOT EXISTS memories (
 CREATE INDEX IF NOT EXISTS idx_mem_user ON memories(user_id);
 CREATE INDEX IF NOT EXISTS idx_mem_session ON memories(session_id);
 CREATE INDEX IF NOT EXISTS idx_mem_active ON memories(active);
-CREATE INDEX IF NOT EXISTS idx_mem_key ON memories(user_id, key, active);
+CREATE INDEX IF NOT EXISTS idx_mem_key ON memories(user_id, subject, key, active);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(
     mem_id UNINDEXED, text, tokenize = 'porter unicode61'
@@ -76,7 +77,16 @@ class Database:
         self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._conn.executescript(_SCHEMA)
+        self._migrate()
         self._conn.commit()
+
+    def _migrate(self) -> None:
+        """Additive migrations for volumes created by an earlier schema."""
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(memories)")}
+        if "subject" not in cols:
+            self._conn.execute(
+                "ALTER TABLE memories ADD COLUMN subject TEXT NOT NULL DEFAULT 'user'"
+            )
 
     @contextmanager
     def write(self) -> Iterator[sqlite3.Connection]:

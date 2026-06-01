@@ -6,6 +6,31 @@ Quick reference of tagged releases. Full reasoning + metrics live in
 | Tag | Summary | Hard-set baseline (det / judge / halluc) |
 |-----|---------|------------------------------------------|
 | `v1.0` | Initial complete service | 7/9 · 8/9 · 1 |
+| `v1.1` | Subject-aware extraction & recall | 9/9 · 9/9 · 0 |
+
+---
+
+## v1.1 — Subject-aware extraction & recall
+
+**Fixed:**
+- **Subject attribution** — every memory now records *who it is about* (`"user"`
+  vs a named third party like `"sister maya"`). Facts about other people no longer
+  leak into the user's profile.
+- **Mis-attribution bug** — facts the user states about someone else (e.g. "my
+  sister Maya is a pediatrician in Toronto") were being stored as the *user's* own
+  facts. Extraction now attributes them to the third party.
+- **Recall separation** — `/recall` splits "Known facts about this user" from a new
+  "About people they know" section.
+- **Supersession scoping** — now `(scope, subject, key)`, so one person's fact
+  can't overwrite another's same-topic fact.
+
+**Result:** hard-set 7/9 → **9/9** deterministic, 8/9 → **9/9** judge,
+1 → **0** hallucinations. Unit suite 17/17. Schema migrates existing volumes in
+place (adds the `subject` column).
+
+**Known limitation → v1.2:** subject strings aren't canonicalized (`"sister"` vs
+`"sister maya"`); multi-hop works by surfacing related facts rather than explicit
+entity linking.
 
 ---
 

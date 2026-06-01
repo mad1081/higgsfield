@@ -48,7 +48,7 @@ async def lifespan(app: FastAPI):
     db.close()
 
 
-app = FastAPI(title="memory-service", version="0.5.0", lifespan=lifespan)
+app = FastAPI(title="memory-service", version="1.1.0", lifespan=lifespan)
 
 
 def auth(authorization: str | None = Header(default=None)) -> None:
@@ -105,6 +105,7 @@ def get_memories(user_id: str) -> MemoriesResponse:
         MemoryOut(
             id=r["id"],
             type=r["type"],
+            subject=r["subject"],
             key=r["key"],
             value=r["value"],
             confidence=r["confidence"],
