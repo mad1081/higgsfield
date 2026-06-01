@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.env
+*.db
+*.db-wal
+*.db-shm
+data/
+.DS_Store
+.claude/
+
+# generated eval logs
+eval/results.jsonl

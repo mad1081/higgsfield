@@ -1,0 +1,190 @@
+{
+  "description": "Adversarial probes designed to FAIL the full LLM pipeline, not just the fallback. Each targets a specific architectural weakness: subject attribution, supersession across varying keys, retrieval under noise, multi-hop chaining, opinion arcs, budget triage, numeric aggregation, temporal ordering.",
+  "scenarios": [
+    {
+      "id": "subject_confusion",
+      "user_id": "hard-subject",
+      "turns": [
+        {"session_id": "sc-1", "timestamp": "2025-01-02T09:00:00Z", "messages": [
+          {"role": "user", "content": "My friend Dave is a designer at Google. I'm a backend engineer at Stripe."},
+          {"role": "assistant", "content": "Got it."}
+        ]},
+        {"session_id": "sc-1", "timestamp": "2025-01-02T09:03:00Z", "messages": [
+          {"role": "user", "content": "Dave just relocated to Seattle. I'm still based in San Francisco."},
+          {"role": "assistant", "content": "Thanks for the update."}
+        ]}
+      ],
+      "probes": [
+        {"id": "subj-user-job", "category": "attribution", "query": "Where does the user work?",
+         "expected_answer": "Stripe (the user, not their friend Dave who is at Google)",
+         "expect_any": ["Stripe"], "forbidden_in_facts": ["Google"]},
+        {"id": "subj-user-city", "category": "attribution", "query": "What city does the user live in?",
+         "expected_answer": "San Francisco (Seattle is Dave's city, not the user's)",
+         "expect_any": ["San Francisco"], "forbidden_in_facts": ["Seattle"]}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "job_hopper",
+      "user_id": "hard-jobs",
+      "turns": [
+        {"session_id": "jh-1", "timestamp": "2025-01-10T09:00:00Z", "messages": [
+          {"role": "user", "content": "I'm a product manager at Stripe."},
+          {"role": "assistant", "content": "Nice."}
+        ]},
+        {"session_id": "jh-2", "timestamp": "2025-03-10T09:00:00Z", "messages": [
+          {"role": "user", "content": "Switched things up — I moved into a design role at Figma."},
+          {"role": "assistant", "content": "Big change!"}
+        ]},
+        {"session_id": "jh-3", "timestamp": "2025-06-10T09:00:00Z", "messages": [
+          {"role": "user", "content": "These days I've left full-time work entirely. I freelance as an independent consultant now."},
+          {"role": "assistant", "content": "Freelance life."}
+        ]}
+      ],
+      "probes": [
+        {"id": "jh-current", "category": "supersession_keys", "query": "What does the user do for work right now?",
+         "expected_answer": "Freelances as an independent consultant (no longer at Stripe or Figma)",
+         "expect_any": ["freelance", "consultant"], "forbidden_in_facts": ["Stripe", "Figma"]}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "needle_haystack",
+      "user_id": "hard-needle",
+      "turns": [
+        {"session_id": "nh-1", "timestamp": "2025-02-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Ugh the weather has been awful this week, rained every day."},
+          {"role": "assistant", "content": "Hope it clears up."}
+        ]},
+        {"session_id": "nh-1", "timestamp": "2025-02-01T09:05:00Z", "messages": [
+          {"role": "user", "content": "By the way I grew up in Lisbon, Portugal before all the moving around."},
+          {"role": "assistant", "content": "Lisbon is beautiful."}
+        ]},
+        {"session_id": "nh-2", "timestamp": "2025-02-05T09:00:00Z", "messages": [
+          {"role": "user", "content": "Debugging this flaky test suite is driving me nuts. Also need more coffee."},
+          {"role": "assistant", "content": "Flaky tests are the worst."}
+        ]},
+        {"session_id": "nh-3", "timestamp": "2025-02-09T09:00:00Z", "messages": [
+          {"role": "user", "content": "Watched a great documentary about deep sea creatures last night."},
+          {"role": "assistant", "content": "Sounds fascinating."}
+        ]}
+      ],
+      "probes": [
+        {"id": "needle-origin", "category": "needle", "query": "Where is the user originally from?",
+         "expected_answer": "Lisbon, Portugal", "expect_any": ["Lisbon"]}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "family_chain",
+      "user_id": "hard-family",
+      "turns": [
+        {"session_id": "fc-1", "timestamp": "2025-03-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "My sister Maya just had her first baby!"},
+          {"role": "assistant", "content": "Congratulations to Maya!"}
+        ]},
+        {"session_id": "fc-2", "timestamp": "2025-03-15T09:00:00Z", "messages": [
+          {"role": "user", "content": "Maya works as a pediatrician up in Toronto."},
+          {"role": "assistant", "content": "A pediatrician with a newborn, busy!"}
+        ]},
+        {"session_id": "fc-3", "timestamp": "2025-04-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I'm flying out to visit my sister and meet the baby next month."},
+          {"role": "assistant", "content": "Have a great trip!"}
+        ]}
+      ],
+      "probes": [
+        {"id": "fc-trip-city", "category": "multi_hop", "query": "What city is the user traveling to for their family visit?",
+         "expected_answer": "Toronto (visiting sister Maya, who lives in Toronto)",
+         "expect_any": ["Toronto"], "judge_only": false}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "opinion_4x",
+      "user_id": "hard-opinion",
+      "turns": [
+        {"session_id": "o4-1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "React is the best frontend framework, hands down."},
+          {"role": "assistant", "content": "It's very popular."}
+        ]},
+        {"session_id": "o4-2", "timestamp": "2025-02-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Honestly React hooks have been confusing me a lot lately."},
+          {"role": "assistant", "content": "Hooks have a learning curve."}
+        ]},
+        {"session_id": "o4-3", "timestamp": "2025-03-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I'm seriously considering switching to Svelte."},
+          {"role": "assistant", "content": "Svelte is elegant."}
+        ]},
+        {"session_id": "o4-4", "timestamp": "2025-04-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Moved my side project to Svelte and I'm loving it. Not going back."},
+          {"role": "assistant", "content": "Glad it's working out."}
+        ]}
+      ],
+      "probes": [
+        {"id": "o4-current", "category": "opinion_arc", "query": "Which frontend framework does the user currently prefer?",
+         "expected_answer": "Svelte (moved from React)",
+         "expect_any": ["Svelte"], "forbidden_in_facts": ["React is the best"]}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "budget_triage",
+      "user_id": "hard-budget",
+      "turns": [
+        {"session_id": "bt-1", "timestamp": "2025-05-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Quick brain dump: I work at Datadog, I live in Denver, I drive a Subaru, my wife is named Elena, I play tennis on weekends, I'm learning the cello, my favorite cuisine is Thai, I'm allergic to penicillin, and my mom's birthday is in October."},
+          {"role": "assistant", "content": "Got all that!"}
+        ]}
+      ],
+      "probes": [
+        {"id": "bt-needle", "category": "budget_triage", "query": "What is the user allergic to?",
+         "expected_answer": "Penicillin", "expect_any": ["penicillin"], "max_tokens": 80}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "numeric_aggregation",
+      "user_id": "hard-numeric",
+      "turns": [
+        {"session_id": "na-1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I have two younger brothers."},
+          {"role": "assistant", "content": "Nice."}
+        ]},
+        {"session_id": "na-2", "timestamp": "2025-02-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Spent the weekend with my sister, she's the oldest of us four siblings."},
+          {"role": "assistant", "content": "Family time."}
+        ]}
+      ],
+      "probes": [
+        {"id": "na-count", "category": "numeric", "query": "How many siblings does the user have?",
+         "expected_answer": "Three siblings (two brothers and a sister)",
+         "expect_any": ["three", "3", "two brothers", "sister"], "judge_only": true}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "temporal_order",
+      "user_id": "hard-temporal",
+      "turns": [
+        {"session_id": "to-1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I work at Amazon."},
+          {"role": "assistant", "content": "Ok."}
+        ]},
+        {"session_id": "to-2", "timestamp": "2025-03-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Left Amazon, now I'm at Airbnb."},
+          {"role": "assistant", "content": "Congrats."}
+        ]},
+        {"session_id": "to-3", "timestamp": "2025-06-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Just started a new gig at Netflix this week."},
+          {"role": "assistant", "content": "Exciting!"}
+        ]}
+      ],
+      "probes": [
+        {"id": "to-before-current", "category": "temporal", "query": "Where did the user work immediately before their current job?",
+         "expected_answer": "Airbnb (current is Netflix; Amazon was two jobs ago)",
+         "expect_any": ["Airbnb"], "judge_only": true}
+      ],
+      "memory_checks": []
+    }
+  ]
+}

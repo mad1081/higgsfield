@@ -1,0 +1,54 @@
+{
+  "description": "Scripted multi-session conversations for self-eval. Designed to exercise fact evolution (employment), multi-hop (pet + city), implicit facts (walking the dog), corrections, and preferences. Answerable by the rule-based fallback so the fixture runs with zero API keys.",
+  "user_id": "fixture-user",
+  "turns": [
+    {
+      "session_id": "fx-s1",
+      "timestamp": "2025-01-10T09:00:00Z",
+      "messages": [
+        {"role": "user", "content": "Hey, I work at Stripe as a backend engineer. Mostly payments infra."},
+        {"role": "assistant", "content": "Nice, payments infra at Stripe sounds intense. What are you working on?"}
+      ]
+    },
+    {
+      "session_id": "fx-s1",
+      "timestamp": "2025-01-10T09:05:00Z",
+      "messages": [
+        {"role": "user", "content": "I live in NYC right now. Also I'm vegetarian, keep that in mind for restaurant tips."},
+        {"role": "assistant", "content": "Got it — NYC and vegetarian. I'll remember that."}
+      ]
+    },
+    {
+      "session_id": "fx-s2",
+      "timestamp": "2025-02-15T18:30:00Z",
+      "messages": [
+        {"role": "user", "content": "Took a break from work to go walking Biscuit around the block."},
+        {"role": "assistant", "content": "Aw, sounds like a good break. Biscuit is lucky!"}
+      ]
+    },
+    {
+      "session_id": "fx-s3",
+      "timestamp": "2025-03-20T11:00:00Z",
+      "messages": [
+        {"role": "user", "content": "Big news — I just joined Notion last week. Still doing backend but new team."},
+        {"role": "assistant", "content": "Congrats on the move to Notion! How's onboarding?"}
+      ]
+    },
+    {
+      "session_id": "fx-s3",
+      "timestamp": "2025-03-20T11:02:00Z",
+      "messages": [
+        {"role": "user", "content": "Also we relocated to Berlin for the new role. Loving the food scene."},
+        {"role": "assistant", "content": "Berlin is great. Plenty of vegetarian spots there."}
+      ]
+    },
+    {
+      "session_id": "fx-s4",
+      "timestamp": "2025-04-01T08:00:00Z",
+      "messages": [
+        {"role": "user", "content": "I prefer concise answers, no fluff please."},
+        {"role": "assistant", "content": "Understood. I'll keep it brief."}
+      ]
+    }
+  ]
+}

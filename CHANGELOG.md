@@ -1,0 +1,158 @@
+# Changelog
+
+Iteration history for the memory service. Each entry records *what changed*,
+*why*, *what I observed* (with metrics from the `fixtures/` self-eval), and
+*what was still broken* going into the next iteration.
+
+The self-eval metric throughout is **probes passed / total** from
+`tests/test_recall_quality.py`, run in **degraded mode** (no API keys: rule-based
+extraction + BM25-only retrieval). Degraded mode is the hardest setting for the
+pipeline, so it's the honest floor; the LLM + embedding path scores higher.
+
+---
+
+## v0.5 — Budget-aware context assembly, robustness, degraded-mode self-eval
+
+**What changed**
+- `/recall` now assembles context under an explicit token budget with priority
+  ordering: **stable user facts → opinions → query-relevant episodes**. Facts get
+  up to 70% of the budget; episodes fill the remainder. Token cost is estimated
+  at ~4 chars/token and lines are added greedily until the budget is hit.
+- Episodic (raw-turn) content is **gated by retrieval score** — it must earn its
+  place via BM25/vector, otherwise it's dropped. This is the noise-resistance
+  lever: unrelated queries get only stable facts (or nothing), never fabricated
+  episodes.
+- Hardened input handling: 413 on oversized bodies, lenient message parsing
+  (unknown roles, extra fields, non-string content coerced), unicode-safe storage,
+  global exception handler so a bad row returns 500 rather than crashing the worker.
+
+**Why**
+The contract requires respecting `max_tokens` and prioritizing under pressure.
+A flat "dump everything" recall blows the budget and drowns the signal; the eval
+explicitly scores triage logic.
+
+**Observed**
+- Degraded-mode self-eval: **6/6 probes**.
+- While wiring the fixture I caught a real bug: the `employment`/`location`
+  regexes had lost their case-insensitivity flag, so `\bi` never matched the
+  capitalized "I" in real sentences. Extraction silently returned nothing for
+  those topics. Fixing it (scoped `(?i:...)` prefix + case-sensitive proper-noun
+  capture) moved the fixture from **3/6 → 6/6**. Lesson: the fixture is the only
+  reason this didn't ship broken.
+- Live container (LLM extraction, BM25-only): smoke test returns correctly typed
+  memories and the right current fact.
+
+**Next**
+- A cross-encoder reranker would likely lift precision on longer histories.
+- Opinion-arc summarization is still only partial (see Fact evolution in README).
+
+---
+
+## v0.4 — Hybrid retrieval with reciprocal rank fusion + multi-hop expansion
+
+**What changed**
+- Added **BM25** (SQLite FTS5, `porter unicode61`) alongside cosine vector search
+  and fused the two ranked lists with **Reciprocal Rank Fusion** (`k=60`).
+- Added cheap **query expansion**: stopword stripping + a small synonym map
+  (`live→location/city`, `dog→pet/pet_name`, `job→employment/work`, …) so lexical
+  search bridges the gap between question phrasing and stored memory keys.
+- Made vector search **optional**: if no embedding key is configured, retrieval
+  runs BM25-only instead of failing.
+
+**Why**
+Pure cosine top-k missed keyword-heavy probes like *"what's the dog's name?"*
+where exact token overlap matters more than semantic similarity. The spec calls
+this out directly ("vanilla cosine-top-k will not score"). RRF is scale-free, so
+I don't have to normalize BM25 scores against cosine — it fuses on rank.
+
+**Observed**
+- The multi-hop probe (*"city of the user with the dog named Biscuit"*) passes:
+  because memories are user-scoped, surfacing **all** active facts for the user
+  plus query-relevant ranking connects "pet=Biscuit" and "location=Berlin"
+  without an explicit graph walk.
+- BM25-only mode (no embeddings) still passes the fixture, which de-risks the
+  no-embedding-key eval scenario.
+
+**Next**
+- Context assembly was still naive (concatenate until cut off) — needed real
+  priority logic under budget. → v0.5.
+
+---
+
+## v0.3 — Fact evolution: supersession, reinforcement, append-only events
+
+**What changed**
+- Memories are keyed by `(scope, key)` where scope is `user_id` (or
+  `session:<session_id>` when no user is given).
+- On a new statement for an existing key:
+  - **near-identical value** (string match, or embedding cosine ≥ 0.93) →
+    *reinforce*: bump confidence, refresh wording/timestamp, no new row.
+  - **different value** → *supersede*: old row set `active=0`, new row inserted
+    with `supersedes` pointing at it. History preserved, only the active row is
+    recalled.
+- **Events never supersede** — they describe a moment in time, so they accumulate.
+
+**Why**
+A user who says "I work at Stripe" then later "I joined Notion" must recall as
+Notion while keeping Stripe inspectable. An append-only log can't do that; a
+destructive update loses the audit trail the eval inspects via
+`/users/{id}/memories`.
+
+**Observed**
+- Live LLM test: ingest Stripe (session 1) then Notion (session 3) →
+  `/recall` returns "Started working at Notion", and the memories endpoint shows
+  the Stripe row `active=false` with the Notion row's `supersedes` set. Chain
+  intact.
+- Fixture employment/location probes pass once extraction emits stable keys.
+
+**Next**
+- Retrieval was still embedding-only; keyword queries underperformed. → v0.4.
+
+---
+
+## v0.2 — Extraction: structured memories instead of message blobs
+
+**What changed**
+- Added an LLM extraction step (provider-agnostic: Anthropic or OpenAI over HTTP)
+  that turns a turn into typed memories `{type, key, value, confidence}` with a
+  **canonical snake_case key** so later statements on the same topic collide on
+  the same key.
+- Added a **rule-based fallback** (regex patterns for employment, location, pet,
+  name, diet, allergy, response-style) so the service still extracts *something*
+  structured with no API key and never returns raw chunks.
+- Captures implicit facts ("walking Biscuit" → pet named Biscuit) and corrections
+  via the prompt; the fallback covers the high-frequency explicit cases.
+
+**Why**
+"Raw-message-in, vector-out is not extraction." The whole value is deriving
+queryable knowledge. The canonical key is the hook that makes v0.3's evolution
+possible.
+
+**Observed**
+- `/users/{id}/memories` returns typed, provenance-stamped rows.
+- Without keys, the fallback alone covered the fixture's explicit facts; the LLM
+  path additionally produced opinions and events on free-text turns.
+
+**Next**
+- Both "Stripe" and "Notion" came back active — no contradiction handling yet.
+  → v0.3.
+
+---
+
+## v0.1 — Skeleton: contract, SQLite, naive recall
+
+**What changed**
+- FastAPI app implementing all seven contract endpoints with matching shapes and
+  status codes. SQLite on a Docker volume for persistence. Raw turns stored;
+  recall returned the most recent turn text.
+
+**Why**
+Get a compatible, persistent, restart-safe service standing before investing in
+the hard problems. Contract compliance and persistence are table stakes.
+
+**Observed**
+- Smoke test shape-compatible; data survived `docker compose down && up`.
+- Recall returned message blobs — useful as a baseline, not as memory.
+
+**Next**
+- Real extraction. → v0.2.

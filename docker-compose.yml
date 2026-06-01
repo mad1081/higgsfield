@@ -1,0 +1,24 @@
+services:
+  memory:
+    build: .
+    image: memory-service:latest
+    ports:
+      - "8080:8080"
+    environment:
+      # All optional. Without keys the service runs in degraded mode
+      # (rule-based extraction + BM25-only retrieval) instead of failing.
+      DB_PATH: /data/memory.db
+      MEMORY_AUTH_TOKEN: ${MEMORY_AUTH_TOKEN:-}
+      EXTRACTION_PROVIDER: ${EXTRACTION_PROVIDER:-}
+      EXTRACTION_MODEL: ${EXTRACTION_MODEL:-}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+    volumes:
+      - memory-data:/data
+    restart: unless-stopped
+
+volumes:
+  memory-data:

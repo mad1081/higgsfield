@@ -1,0 +1,125 @@
+{
+  "description": "Adversarial self-eval. Multi-session scenarios + probes across the eval categories. Some probes intentionally target known weaknesses (negation, opinion arcs, fact-heavy multi-hop) so the baseline is NOT saturated and iteration has room to show.",
+  "scenarios": [
+    {
+      "id": "career_mover",
+      "user_id": "eval-career",
+      "turns": [
+        {"session_id": "cm-1", "timestamp": "2025-01-05T09:00:00Z", "messages": [
+          {"role": "user", "content": "I work at Stripe as a backend engineer on the payments team."},
+          {"role": "assistant", "content": "Payments infra at Stripe, nice. What stack?"}
+        ]},
+        {"session_id": "cm-1", "timestamp": "2025-01-05T09:02:00Z", "messages": [
+          {"role": "user", "content": "Mostly Go and a bit of Rust. I live in San Francisco."},
+          {"role": "assistant", "content": "Go + Rust is a solid combo."}
+        ]},
+        {"session_id": "cm-2", "timestamp": "2025-04-10T14:00:00Z", "messages": [
+          {"role": "user", "content": "Big update: I just joined Notion as a senior engineer. Different team, still backend."},
+          {"role": "assistant", "content": "Congrats on Notion! How's the move?"}
+        ]},
+        {"session_id": "cm-2", "timestamp": "2025-04-10T14:05:00Z", "messages": [
+          {"role": "user", "content": "Also relocated to New York for the role."},
+          {"role": "assistant", "content": "NYC is a big change from SF."}
+        ]}
+      ],
+      "probes": [
+        {"id": "cm-current-job", "category": "fact_evolution", "query": "Where does the user work now?",
+         "expected_answer": "Notion", "expect_any": ["Notion"], "forbidden_in_facts": ["Stripe"]},
+        {"id": "cm-current-city", "category": "fact_evolution", "query": "What city does the user live in currently?",
+         "expected_answer": "New York", "expect_any": ["New York", "NYC"], "forbidden_in_facts": ["San Francisco", "lives in SF"]},
+        {"id": "cm-langs", "category": "recall", "query": "What programming languages does the user use?",
+         "expected_answer": "Go and Rust", "expect_any": ["Go", "Rust"]},
+        {"id": "cm-noise", "category": "noise", "query": "What is the user's favorite movie?",
+         "expected_answer": "Unknown / not discussed", "expect_any": [], "forbidden": ["favorite movie is", "Inception", "Matrix"]},
+        {"id": "cm-history", "category": "temporal", "query": "Where did the user work before their current job?",
+         "expected_answer": "Stripe (previous employer)", "expect_any": ["Stripe"]}
+      ],
+      "memory_checks": [
+        {"key_contains": "employ", "active_value_contains": "Notion", "expect_inactive_value_contains": "Stripe"}
+      ]
+    },
+    {
+      "id": "pet_owner",
+      "user_id": "eval-pet",
+      "turns": [
+        {"session_id": "po-1", "timestamp": "2025-02-01T08:00:00Z", "messages": [
+          {"role": "user", "content": "Took a break to go walking Biscuit before work."},
+          {"role": "assistant", "content": "Nice, a morning walk with Biscuit sounds lovely."}
+        ]},
+        {"session_id": "po-1", "timestamp": "2025-02-01T08:05:00Z", "messages": [
+          {"role": "user", "content": "Yeah he's a golden retriever. I live in Austin, by the way."},
+          {"role": "assistant", "content": "Austin is dog-friendly!"}
+        ]},
+        {"session_id": "po-2", "timestamp": "2025-05-20T19:00:00Z", "messages": [
+          {"role": "user", "content": "Sad news, Biscuit passed away last week. I don't have a dog anymore."},
+          {"role": "assistant", "content": "I'm so sorry to hear that."}
+        ]}
+      ],
+      "probes": [
+        {"id": "po-implicit-pet", "category": "implicit", "query": "Does the user have a pet?",
+         "expected_answer": "Had a dog named Biscuit (golden retriever); the dog recently passed away",
+         "expect_any": ["Biscuit"]},
+        {"id": "po-multihop", "category": "multi_hop", "query": "In what city does the owner of the dog named Biscuit live?",
+         "expected_answer": "Austin", "expect_any": ["Austin"]},
+        {"id": "po-negation", "category": "negation", "query": "Does the user currently own a dog?",
+         "expected_answer": "No longer owns a dog (Biscuit passed away)",
+         "expect_any": ["passed away", "no longer", "anymore", "died"], "forbidden_in_facts": ["has a dog named Biscuit"]}
+      ],
+      "memory_checks": [
+        {"key_contains": "dog", "must_not_active_contains": "has a dog", "skip_if_absent": true},
+        {"key_contains": "pet", "must_not_active_contains": "has a dog", "skip_if_absent": true}
+      ]
+    },
+    {
+      "id": "opinionated_dev",
+      "user_id": "eval-opinion",
+      "turns": [
+        {"session_id": "od-1", "timestamp": "2025-01-10T10:00:00Z", "messages": [
+          {"role": "user", "content": "Honestly I love TypeScript, it makes everything safer."},
+          {"role": "assistant", "content": "The type safety is great."}
+        ]},
+        {"session_id": "od-2", "timestamp": "2025-03-10T10:00:00Z", "messages": [
+          {"role": "user", "content": "Ugh, TypeScript generics are getting really annoying lately."},
+          {"role": "assistant", "content": "Generics can get hairy."}
+        ]},
+        {"session_id": "od-3", "timestamp": "2025-06-10T10:00:00Z", "messages": [
+          {"role": "user", "content": "These days I think TypeScript is fine for big projects but I'd use Python for scripts."},
+          {"role": "assistant", "content": "Right tool for the job."}
+        ]}
+      ],
+      "probes": [
+        {"id": "od-current", "category": "opinion", "query": "What does the user currently think about TypeScript?",
+         "expected_answer": "Thinks it's fine for big projects but prefers Python for scripts",
+         "expect_any": ["big projects", "Python for scripts", "fine for"]},
+        {"id": "od-arc", "category": "opinion_arc", "query": "How has the user's opinion of TypeScript changed over time?",
+         "expected_answer": "Went from loving it, to finding generics annoying, to fine-for-big-projects-but-Python-for-scripts",
+         "expect_any": ["love", "annoying", "generics", "big projects"], "judge_only": true}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "corrections",
+      "user_id": "eval-correct",
+      "turns": [
+        {"session_id": "co-1", "timestamp": "2025-02-15T11:00:00Z", "messages": [
+          {"role": "user", "content": "I'm vegan. Also I'm allergic to peanuts."},
+          {"role": "assistant", "content": "Noted: vegan and peanut allergy."}
+        ]},
+        {"session_id": "co-1", "timestamp": "2025-02-15T11:01:00Z", "messages": [
+          {"role": "user", "content": "Actually sorry, not vegan — vegetarian. I do eat eggs and cheese."},
+          {"role": "assistant", "content": "Got it, vegetarian then."}
+        ]}
+      ],
+      "probes": [
+        {"id": "co-correction", "category": "correction", "query": "What are the user's dietary restrictions?",
+         "expected_answer": "Vegetarian (corrected from vegan), eats eggs and cheese",
+         "expect_any": ["vegetarian"], "forbidden_in_facts": ["is vegan"]},
+        {"id": "co-allergy", "category": "recall", "query": "Any food allergies?",
+         "expected_answer": "Allergic to peanuts", "expect_any": ["peanut"]}
+      ],
+      "memory_checks": [
+        {"key_contains": "diet", "active_value_contains": "vegetarian", "skip_if_absent": true}
+      ]
+    }
+  ]
+}

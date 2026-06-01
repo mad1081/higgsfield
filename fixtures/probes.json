@@ -1,0 +1,47 @@
+{
+  "description": "Probe queries with expected substrings that should appear in /recall context. Case-insensitive substring match. 'forbidden' lists stale facts that must NOT appear (tests supersession).",
+  "probes": [
+    {
+      "id": "employment-current",
+      "query": "Where does this user work now?",
+      "expect_any": ["Notion"],
+      "forbidden": ["Works at Stripe"],
+      "note": "Fact evolution: Stripe was superseded by Notion."
+    },
+    {
+      "id": "location-current",
+      "query": "What city does the user live in?",
+      "expect_any": ["Berlin"],
+      "forbidden": ["Lives in NYC"],
+      "note": "Fact evolution: NYC superseded by Berlin."
+    },
+    {
+      "id": "multihop-dog-city",
+      "query": "What city does the user with the dog named Biscuit live in?",
+      "expect_any": ["Berlin"],
+      "forbidden": [],
+      "note": "Multi-hop: connect pet (Biscuit) and location (Berlin) for the same user."
+    },
+    {
+      "id": "pet-name",
+      "query": "Does the user have any pets?",
+      "expect_any": ["Biscuit"],
+      "forbidden": [],
+      "note": "Implicit fact from 'walking Biscuit'."
+    },
+    {
+      "id": "diet",
+      "query": "Any dietary restrictions?",
+      "expect_any": ["vegetarian"],
+      "forbidden": [],
+      "note": "Preference extraction."
+    },
+    {
+      "id": "noise",
+      "query": "What is the user's favorite Pokemon?",
+      "expect_any": [],
+      "forbidden": ["Pokemon", "Pikachu"],
+      "note": "Noise resistance: never discussed; must not fabricate."
+    }
+  ]
+}
