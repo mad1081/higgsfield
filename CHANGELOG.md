@@ -56,6 +56,23 @@ question resolves to Toronto with no hallucination. Unit suite stays 17/17.
 
 ---
 
+## v1.0 — Adversarial eval harness + honest baseline
+
+**What changed:** built `eval/run_eval.py` with LLM-as-judge (deterministic
+substring checks + an independent model grading correctness and hallucination).
+The easy unit fixture saturated at **12/12** on the full LLM pipeline — useless
+for iteration. Built a harder 9-probe adversarial set (`eval/scenarios_hard.json`)
+→ honest baseline **7/9 det, 8/9 judge, 1 halluc**.
+
+**Why:** a CHANGELOG of "12/12 → 12/12" proves nothing; genuine iteration needs
+probes that break the *real* pipeline, not the fallback.
+
+**Result:** the baseline exposed two failures — both subject attribution (a
+friend's facts leaking into the user's profile; a sister's city mis-stored as the
+user's). → v1.1.
+
+---
+
 ## v0.5 — Budget-aware context assembly, robustness, degraded-mode self-eval
 
 **What changed**
@@ -90,6 +107,8 @@ explicitly scores triage logic.
 **Next**
 - A cross-encoder reranker would likely lift precision on longer histories.
 - Opinion-arc summarization is still only partial (see Fact evolution in README).
+- Easy fixture saturated at 12/12 on the full LLM pipeline → needed an
+  adversarial harness. → v1.0 eval work.
 
 ---
 
