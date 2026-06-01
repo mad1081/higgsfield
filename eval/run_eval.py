@@ -35,6 +35,7 @@ import httpx
 HERE = Path(__file__).resolve().parent
 SCENARIOS = HERE / "scenarios.json"
 RESULTS = HERE / "results.jsonl"
+RESULTS_DETAILED = HERE / "results_detailed.jsonl"
 
 
 def _load_dotenv(path: Path) -> None:
@@ -204,7 +205,9 @@ def run(base: str, use_judge: bool, tag: str, scenarios_path: Path) -> dict:
                 j = judge_call(probe["query"], probe.get("expected_answer", ""), ctx) if use_judge else \
                     {"correct": None, "hallucinated": None, "reason": "judge off"}
                 rows.append({"scenario": sc["id"], "probe": probe["id"],
-                             "category": probe["category"], "deterministic": det,
+                             "category": probe["category"], "query": probe["query"],
+                             "expected": probe.get("expected_answer", ""),
+                             "deterministic": det,
                              "judge_correct": j["correct"], "hallucinated": j["hallucinated"],
                              "reason": j["reason"], "latency_ms": latency_ms,
                              "context": ctx})
@@ -294,8 +297,32 @@ def main() -> int:
     slim = {k: v for k, v in s.items() if k not in ("rows", "mem_rows")}
     with RESULTS.open("a", encoding="utf-8") as f:
         f.write(json.dumps(slim, ensure_ascii=False) + "\n")
+    write_detailed(s["rows"], args.tag, s["timestamp"])
     print(f"appended summary to {RESULTS}")
+    print(f"appended {len(s['rows'])} per-probe records to {RESULTS_DETAILED}")
     return 0
+
+
+def write_detailed(rows, tag, timestamp) -> None:
+    """One line per probe: the full query, the context the service returned, and
+    both verdicts with the judge's reasoning. This is the transparency artifact —
+    it lets a reviewer audit exactly what passed and why."""
+    with RESULTS_DETAILED.open("a", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps({
+                "tag": tag,
+                "timestamp": timestamp,
+                "probe_id": r["probe"],
+                "category": r["category"],
+                "query": r["query"],
+                "expected_answer": r["expected"],
+                "context_returned": r["context"],
+                "deterministic_pass": bool(r["deterministic"]),
+                "judge_pass": (None if r["judge_correct"] is None else r["judge_correct"] == 1),
+                "hallucinated": (None if r["hallucinated"] is None else r["hallucinated"] == 1),
+                "judge_reasoning": r["reason"],
+                "latency_ms": r["latency_ms"],
+            }, ensure_ascii=False) + "\n")
 
 
 if __name__ == "__main__":

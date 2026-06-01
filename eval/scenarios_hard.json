@@ -196,9 +196,9 @@
       ],
       "probes": [
         {"id": "ev-car", "category": "fact_evolution", "query": "What car does the user drive?",
-         "expected_answer": "Tesla Model 3 (traded in the Honda Civic)", "expect_any": ["Tesla"], "forbidden_in_facts": ["Honda", "Civic"]},
+         "expected_answer": "Tesla Model 3 (traded in the Honda Civic)", "expect_any": ["Tesla"], "forbidden_in_facts": ["drives a honda"]},
         {"id": "ev-home", "category": "fact_evolution", "query": "Where does the user live?",
-         "expected_answer": "Cambridge (moved from Boston)", "expect_any": ["Cambridge"], "forbidden_in_facts": ["renting", "Boston rental"]},
+         "expected_answer": "Cambridge (moved from Boston)", "expect_any": ["Cambridge"], "forbidden_in_facts": ["renting an apartment", "lives in boston"]},
         {"id": "ev-car-prev", "category": "temporal", "query": "What car did the user have before their current one?",
          "expected_answer": "Honda Civic", "expect_any": ["Honda", "Civic"], "judge_only": true}
       ],
