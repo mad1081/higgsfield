@@ -143,12 +143,35 @@ def deterministic(probe: dict, context: str) -> bool:
     return True
 
 
+def _count_check(mems: list, chk: dict) -> dict:
+    """Structural assertion on /memories: count active (and total) memories whose
+    key or value matches any term, then check min/max bounds. Immune to episodic
+    rescue — this is the truth a reviewer sees in /users/{id}/memories."""
+    terms = [t.lower() for t in chk["match_any"]]
+    matched = [m for m in mems if any(t in (m["key"] + " " + m["value"]).lower() for t in terms)]
+    active = [m for m in matched if m["active"]]
+    ok, detail = True, [f"active={len(active)} total={len(matched)}"]
+    if "min_active" in chk:
+        ok = ok and len(active) >= chk["min_active"]
+        detail.append(f"min_active>={chk['min_active']}:{len(active) >= chk['min_active']}")
+    if "max_active" in chk:
+        ok = ok and len(active) <= chk["max_active"]
+        detail.append(f"max_active<={chk['max_active']}:{len(active) <= chk['max_active']}")
+    if "min_total" in chk:
+        ok = ok and len(matched) >= chk["min_total"]
+        detail.append(f"min_total>={chk['min_total']}:{len(matched) >= chk['min_total']}")
+    return {"check": chk, "passed": ok, "detail": ", ".join(detail)}
+
+
 def check_memories(client: httpx.Client, base: str, uid: str, checks: list) -> list:
     out = []
     if not checks:
         return out
     mems = client.get(f"{base}/users/{uid}/memories").json()["memories"]
     for chk in checks:
+        if "match_any" in chk:
+            out.append(_count_check(mems, chk))
+            continue
         kc = chk["key_contains"].lower()
         related = [m for m in mems if kc in m["key"].lower()]
         active = [m for m in related if m["active"]]
@@ -274,6 +297,14 @@ def print_report(s: dict) -> None:
             print(f"    [{'+'.join(flags)}] {r['probe']} ({r['category']}): {r['reason']}")
     if not any_fail:
         print("    none")
+
+    mem_fails = [m for m in s["mem_rows"] if m["passed"] is False]
+    if s["mem_rows"]:
+        print("\n  Memory-structure checks (inspect /memories directly):")
+        for m in s["mem_rows"]:
+            status = {True: "PASS", False: "FAIL", None: "skip"}[m["passed"]]
+            label = m["check"].get("match_any") or m["check"].get("key_contains")
+            print(f"    [{status}] {label}: {m['detail']}")
     print("=" * 64 + "\n")
 
 

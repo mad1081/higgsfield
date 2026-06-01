@@ -13,9 +13,28 @@ until curl -sf http://localhost:8080/health; do sleep 1; done
 # service is live on http://localhost:8080
 ```
 
-No keys required to boot. With keys it runs the full LLM + embedding pipeline;
-without them it **degrades** to rule-based extraction + BM25 retrieval rather
-than failing (see [Failure modes](#7-failure-modes)).
+### ⚠️ Set API keys for full quality (do this before grading)
+
+The service boots with **no keys**, but then **degrades** to rule-based extraction
++ BM25-only retrieval. To exercise the real pipeline, set keys first:
+
+```bash
+cp .env.example .env
+# edit .env and set OPENAI_API_KEY   (this single key powers BOTH stages:
+#   extraction via OpenAI AND embeddings via OpenAI)
+# Anthropic users: set ANTHROPIC_API_KEY for extraction + OPENAI_API_KEY (or
+#   VOYAGE_API_KEY) for embeddings — there is no Anthropic embeddings API.
+docker compose up -d --build
+```
+
+The service needs a key for **two** stages — **extraction** (`ANTHROPIC_API_KEY`
+*or* `OPENAI_API_KEY`) and **embeddings** (`OPENAI_API_KEY` *or* `VOYAGE_API_KEY`).
+An `OPENAI_API_KEY` alone covers both. **Confirm you're not in degraded mode:**
+
+```bash
+docker compose logs memory | grep "ready:"
+# want: ready: extraction=openai embeddings=openai   (NOT rule_based / none)
+```
 
 ---
 
@@ -252,6 +271,24 @@ via `supersedes` in `/users/{id}/memories`. What's **not** yet implemented is a
 synthesized arc summary in `/recall` (e.g. "warmed then cooled on TypeScript") —
 today recall surfaces the *current* stance. Synthesizing the arc from the chain is
 the natural next step and is isolated to the assembly stage.
+
+**Known limitation — key-based reconciliation (found via the eval harness; see
+`eval/FINDINGS.md`).** Supersession matches on the exact `(subject, key)` the LLM
+assigns, which produces two opposite failure modes when the key is ambiguous:
+
+- **Over-merge:** several coexisting facts that share a key clobber each other —
+  tell the service about a cat, a dog, and a parrot and it can keep only one
+  `pet` row. (Reproduces reliably for 3+ same-slot items.)
+- **Under-merge:** the same single-valued slot phrased with different keys
+  (`car` vs `vehicle`) leaves two contradictory rows active. (Intermittent —
+  depends on the LLM's key choice.)
+
+Single-valued slots with a consistent key (location, employment) supersede
+correctly, and the recall layer often masks the gap because raw turns still carry
+the history. The robust fix (planned v1.2) is **LLM reconciliation**: on ingest,
+show the model the user's existing facts and have it emit `ADD / UPDATE / DUPLICATE`
+per new fact — judging *contradiction vs. coexistence* instead of trusting an
+exact key match.
 
 ---
 

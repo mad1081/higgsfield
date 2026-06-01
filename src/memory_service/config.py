@@ -7,8 +7,14 @@ extraction and BM25-only retrieval instead of failing.
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
+
+log = logging.getLogger("memory.config")
+
+_EXTRACTION_PROVIDERS = {"anthropic", "openai", "rule_based"}
+_EMBEDDING_PROVIDERS = {"openai", "voyage", "none"}
 
 
 def _env(name: str, default: str = "") -> str:
@@ -16,10 +22,17 @@ def _env(name: str, default: str = "") -> str:
 
 
 def _resolve_extraction_provider() -> str:
-    """Pick the extraction backend from explicit config or available keys."""
+    """Pick the extraction backend from explicit config or available keys.
+
+    An explicit value is only honored if it's a known provider — this guards
+    against a misconfigured env var (e.g. a key pasted into EXTRACTION_PROVIDER)
+    becoming the provider and leaking into logs.
+    """
     explicit = _env("EXTRACTION_PROVIDER").lower()
-    if explicit:
+    if explicit in _EXTRACTION_PROVIDERS:
         return explicit
+    if explicit:
+        log.warning("ignoring unrecognized EXTRACTION_PROVIDER; auto-detecting from keys")
     if _env("ANTHROPIC_API_KEY"):
         return "anthropic"
     if _env("OPENAI_API_KEY"):
@@ -29,8 +42,10 @@ def _resolve_extraction_provider() -> str:
 
 def _resolve_embedding_provider() -> str:
     explicit = _env("EMBEDDING_PROVIDER").lower()
-    if explicit:
+    if explicit in _EMBEDDING_PROVIDERS:
         return explicit
+    if explicit:
+        log.warning("ignoring unrecognized EMBEDDING_PROVIDER; auto-detecting from keys")
     if _env("OPENAI_API_KEY"):
         return "openai"
     if _env("VOYAGE_API_KEY"):

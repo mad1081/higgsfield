@@ -1,0 +1,139 @@
+{
+  "description": "Reconciliation stress set. Targets the exact-key supersession failure modes: OVER-MERGE (coexisting facts sharing a key get clobbered, e.g. cat+dog), UNDER-MERGE (same single-valued slot phrased with different keys stays duplicated, e.g. car vs vehicle), and HISTORY (counting/listing a fact over all time needs superseded rows recall doesn't surface). memory_checks inspect /users/{id}/memories directly — they cannot be rescued by raw turns leaking into recall, so they show the true structural damage.",
+  "scenarios": [
+    {
+      "id": "pets_coexist",
+      "user_id": "rc-pets",
+      "turns": [
+        {"session_id": "p1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I have a cat named Whiskers."}, {"role": "assistant", "content": "Cute!"}]},
+        {"session_id": "p1", "timestamp": "2025-01-01T09:05:00Z", "messages": [
+          {"role": "user", "content": "I also have a dog named Rex."}, {"role": "assistant", "content": "Lovely."}]},
+        {"session_id": "p1", "timestamp": "2025-01-01T09:10:00Z", "messages": [
+          {"role": "user", "content": "And a parrot called Kiwi."}, {"role": "assistant", "content": "A whole zoo!"}]}
+      ],
+      "probes": [
+        {"id": "rc-pets-count", "category": "coexist", "query": "How many pets does the user have?",
+         "expected_answer": "Three: a cat (Whiskers), a dog (Rex), and a parrot (Kiwi)", "expect_any": ["three", "3"], "judge_only": true},
+        {"id": "rc-pets-names", "category": "coexist", "query": "What are the names of all the user's pets?",
+         "expected_answer": "Whiskers, Rex, and Kiwi", "expect_any": ["Whiskers", "Rex", "Kiwi"], "judge_only": true}
+      ],
+      "memory_checks": [
+        {"match_any": ["whiskers", "rex", "kiwi", "cat", "dog", "parrot", "pet"], "min_active": 3}
+      ]
+    },
+    {
+      "id": "siblings_coexist",
+      "user_id": "rc-sibs",
+      "turns": [
+        {"session_id": "s1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I have a brother named Sam."}, {"role": "assistant", "content": "Nice."}]},
+        {"session_id": "s1", "timestamp": "2025-01-01T09:05:00Z", "messages": [
+          {"role": "user", "content": "I also have a sister named Lily."}, {"role": "assistant", "content": "Lovely."}]}
+      ],
+      "probes": [
+        {"id": "rc-sibs-count", "category": "coexist", "query": "How many siblings does the user have?",
+         "expected_answer": "Two: a brother (Sam) and a sister (Lily)", "expect_any": ["two", "2"], "judge_only": true},
+        {"id": "rc-sibs-names", "category": "coexist", "query": "Name the user's siblings.",
+         "expected_answer": "Sam (brother) and Lily (sister)", "expect_any": ["Sam", "Lily"], "judge_only": true}
+      ],
+      "memory_checks": [
+        {"match_any": ["sam", "lily", "brother", "sister", "sibling"], "min_active": 2}
+      ]
+    },
+    {
+      "id": "cars_evolve",
+      "user_id": "rc-cars",
+      "turns": [
+        {"session_id": "c1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I drive a Honda Civic."}, {"role": "assistant", "content": "Reliable."}]},
+        {"session_id": "c2", "timestamp": "2025-03-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I traded the Civic in for a Tesla Model 3."}, {"role": "assistant", "content": "EV life."}]},
+        {"session_id": "c3", "timestamp": "2025-06-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Switched again — now I lease a BMW i4."}, {"role": "assistant", "content": "Nice ride."}]}
+      ],
+      "probes": [
+        {"id": "rc-car-now", "category": "single_slot", "query": "What car does the user drive now?",
+         "expected_answer": "BMW i4 (current; previously Tesla, before that Honda)", "expect_any": ["BMW"], "judge_only": true},
+        {"id": "rc-car-count", "category": "history", "query": "How many different cars has the user owned over time?",
+         "expected_answer": "Three: Honda Civic, Tesla Model 3, BMW i4", "expect_any": ["three", "3"], "judge_only": true},
+        {"id": "rc-car-first", "category": "history", "query": "What was the user's first car that they mentioned?",
+         "expected_answer": "Honda Civic", "expect_any": ["Honda", "Civic"], "judge_only": true}
+      ],
+      "memory_checks": [
+        {"match_any": ["honda", "civic", "tesla", "bmw", "i4", "car", "vehicle"], "max_active": 1},
+        {"match_any": ["honda", "civic", "tesla", "bmw", "i4"], "min_total": 3}
+      ]
+    },
+    {
+      "id": "cities_history",
+      "user_id": "rc-cities",
+      "turns": [
+        {"session_id": "t1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I live in Boston."}, {"role": "assistant", "content": "Great city."}]},
+        {"session_id": "t2", "timestamp": "2025-03-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I moved to Chicago."}, {"role": "assistant", "content": "Windy city!"}]},
+        {"session_id": "t3", "timestamp": "2025-06-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Now I'm living in Denver."}, {"role": "assistant", "content": "Mile high."}]}
+      ],
+      "probes": [
+        {"id": "rc-city-now", "category": "single_slot", "query": "Where does the user live now?",
+         "expected_answer": "Denver", "expect_any": ["Denver"], "forbidden_in_facts": ["lives in boston", "lives in chicago"]},
+        {"id": "rc-city-list", "category": "history", "query": "List every city the user has lived in.",
+         "expected_answer": "Boston, Chicago, and Denver", "expect_any": ["Boston", "Chicago", "Denver"], "judge_only": true},
+        {"id": "rc-city-count", "category": "history", "query": "How many cities has the user lived in over time?",
+         "expected_answer": "Three: Boston, Chicago, Denver", "expect_any": ["three", "3"], "judge_only": true}
+      ],
+      "memory_checks": [
+        {"match_any": ["boston", "chicago", "denver", "location", "live", "city"], "max_active": 1},
+        {"match_any": ["boston", "chicago", "denver"], "min_total": 3}
+      ]
+    },
+    {
+      "id": "jobs_history",
+      "user_id": "rc-jobs",
+      "turns": [
+        {"session_id": "j1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I'm an engineer at Amazon."}, {"role": "assistant", "content": "Cool."}]},
+        {"session_id": "j2", "timestamp": "2025-03-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I switched to a PM role at Airbnb."}, {"role": "assistant", "content": "Big change."}]},
+        {"session_id": "j3", "timestamp": "2025-06-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Now I'm a director at Netflix."}, {"role": "assistant", "content": "Congrats."}]}
+      ],
+      "probes": [
+        {"id": "rc-job-now", "category": "single_slot", "query": "What is the user's current job?",
+         "expected_answer": "Director at Netflix", "expect_any": ["Netflix"], "judge_only": true},
+        {"id": "rc-job-count", "category": "history", "query": "How many companies has the user worked at?",
+         "expected_answer": "Three: Amazon, Airbnb, Netflix", "expect_any": ["three", "3"], "judge_only": true}
+      ],
+      "memory_checks": [
+        {"match_any": ["amazon", "airbnb", "netflix", "employ", "job", "work", "role", "engineer", "director"], "max_active": 1},
+        {"match_any": ["amazon", "airbnb", "netflix"], "min_total": 3}
+      ]
+    },
+    {
+      "id": "mixed_coexist_vs_update",
+      "user_id": "rc-mixed",
+      "turns": [
+        {"session_id": "m1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I have a dog named Rex."}, {"role": "assistant", "content": "Good boy."}]},
+        {"session_id": "m1", "timestamp": "2025-01-01T09:05:00Z", "messages": [
+          {"role": "user", "content": "I have a cat named Whiskers."}, {"role": "assistant", "content": "Cute."}]},
+        {"session_id": "m2", "timestamp": "2025-02-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I live in Paris."}, {"role": "assistant", "content": "Lovely."}]},
+        {"session_id": "m3", "timestamp": "2025-05-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Actually I moved to Lyon."}, {"role": "assistant", "content": "Nice."}]}
+      ],
+      "probes": [
+        {"id": "rc-mixed-pets", "category": "coexist", "query": "How many pets does the user have?",
+         "expected_answer": "Two: a dog (Rex) and a cat (Whiskers)", "expect_any": ["two", "2"], "judge_only": true},
+        {"id": "rc-mixed-city", "category": "single_slot", "query": "Where does the user live now?",
+         "expected_answer": "Lyon (moved from Paris)", "expect_any": ["Lyon"], "forbidden_in_facts": ["lives in paris"]}
+      ],
+      "memory_checks": [
+        {"match_any": ["rex", "whiskers", "dog", "cat", "pet"], "min_active": 2},
+        {"match_any": ["paris", "lyon", "location", "live", "city"], "max_active": 1}
+      ]
+    }
+  ]
+}
