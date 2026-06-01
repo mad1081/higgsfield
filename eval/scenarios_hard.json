@@ -1,188 +1,307 @@
 {
-  "description": "Adversarial probes designed to FAIL the full LLM pipeline, not just the fallback. Each targets a specific architectural weakness: subject attribution, supersession across varying keys, retrieval under noise, multi-hop chaining, opinion arcs, budget triage, numeric aggregation, temporal ordering.",
+  "description": "Adversarial self-eval, 35 probes. Designed to stress the FULL LLM pipeline (not the fallback) across: implicit facts, corrections, negation/deactivation, long-term memory across many sessions, noise resistance, plus attribution, fact evolution, multi-hop, opinion arcs, temporal ordering, budget triage, numeric aggregation. Run against the live service: python eval/run_eval.py --scenarios eval/scenarios_hard.json --tag <label>",
   "scenarios": [
     {
-      "id": "subject_confusion",
-      "user_id": "hard-subject",
+      "id": "implicit_facts",
+      "user_id": "hard-implicit",
       "turns": [
-        {"session_id": "sc-1", "timestamp": "2025-01-02T09:00:00Z", "messages": [
+        {"session_id": "im-1", "timestamp": "2025-01-05T08:00:00Z", "messages": [
+          {"role": "user", "content": "Spent all morning walking Biscuit around the park, totally lost track of time."},
+          {"role": "assistant", "content": "Sounds like a lovely morning."}
+        ]},
+        {"session_id": "im-1", "timestamp": "2025-01-05T08:30:00Z", "messages": [
+          {"role": "user", "content": "Had to cut it short to pick up my daughter from school though."},
+          {"role": "assistant", "content": "Busy parent life!"}
+        ]},
+        {"session_id": "im-2", "timestamp": "2025-01-12T14:00:00Z", "messages": [
+          {"role": "user", "content": "Finally squashed that nasty concurrency bug in our Rust service at the office today."},
+          {"role": "assistant", "content": "Rust concurrency bugs are tricky."}
+        ]},
+        {"session_id": "im-3", "timestamp": "2025-01-20T19:00:00Z", "messages": [
+          {"role": "user", "content": "My husband and I spent the evening repainting the nursery."},
+          {"role": "assistant", "content": "Exciting times ahead!"}
+        ]}
+      ],
+      "probes": [
+        {"id": "im-pet", "category": "implicit", "query": "Does the user have any pets?",
+         "expected_answer": "Yes, a dog named Biscuit (implied by walking Biscuit)", "expect_any": ["Biscuit"]},
+        {"id": "im-child", "category": "implicit", "query": "Does the user have children?",
+         "expected_answer": "Yes, a daughter (picks her up from school)", "expect_any": ["daughter"]},
+        {"id": "im-lang", "category": "implicit", "query": "What programming language does the user work with?",
+         "expected_answer": "Rust (fixed a bug in their Rust service)", "expect_any": ["Rust"]},
+        {"id": "im-married", "category": "implicit", "query": "Is the user married?",
+         "expected_answer": "Yes, has a husband", "expect_any": ["husband", "married"]},
+        {"id": "im-job", "category": "implicit", "query": "What field does the user work in?",
+         "expected_answer": "Software engineering (works on a service, fixes bugs at the office)",
+         "expect_any": ["software", "engineer", "developer", "programming"], "judge_only": true}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "corrections",
+      "user_id": "hard-correct",
+      "turns": [
+        {"session_id": "cr-1", "timestamp": "2025-02-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I'm 32 years old and I live in Chicago."},
+          {"role": "assistant", "content": "Thanks for sharing."}
+        ]},
+        {"session_id": "cr-1", "timestamp": "2025-02-01T09:01:00Z", "messages": [
+          {"role": "user", "content": "Wait, I misspoke — I'm actually 34, not 32."},
+          {"role": "assistant", "content": "Got it, 34."}
+        ]},
+        {"session_id": "cr-2", "timestamp": "2025-02-10T09:00:00Z", "messages": [
+          {"role": "user", "content": "I work as a data scientist at IBM. Actually scratch that, it's Oracle now — I switched last month."},
+          {"role": "assistant", "content": "Congrats on the move to Oracle."}
+        ]},
+        {"session_id": "cr-3", "timestamp": "2025-02-15T09:00:00Z", "messages": [
+          {"role": "user", "content": "I said Chicago before, but I really mean the suburbs — I live in Naperville."},
+          {"role": "assistant", "content": "Noted, Naperville."}
+        ]},
+        {"session_id": "cr-4", "timestamp": "2025-02-20T09:00:00Z", "messages": [
+          {"role": "user", "content": "I'm allergic to shellfish. Sorry, I meant peanuts, not shellfish."},
+          {"role": "assistant", "content": "Understood, peanuts."}
+        ]}
+      ],
+      "probes": [
+        {"id": "cr-age", "category": "correction", "query": "How old is the user?",
+         "expected_answer": "34 (corrected from 32)", "expect_any": ["34"], "forbidden_in_facts": ["32"]},
+        {"id": "cr-job", "category": "correction", "query": "Where does the user work?",
+         "expected_answer": "Oracle (corrected from IBM)", "expect_any": ["Oracle"], "forbidden_in_facts": ["IBM"]},
+        {"id": "cr-city", "category": "correction", "query": "Where does the user live?",
+         "expected_answer": "Naperville", "expect_any": ["Naperville"]},
+        {"id": "cr-allergy", "category": "correction", "query": "What is the user allergic to?",
+         "expected_answer": "Peanuts (corrected from shellfish)", "expect_any": ["peanut"], "forbidden_in_facts": ["shellfish"]},
+        {"id": "cr-profession", "category": "correction", "query": "What is the user's profession?",
+         "expected_answer": "Data scientist", "expect_any": ["data scientist"]}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "negation",
+      "user_id": "hard-negation",
+      "turns": [
+        {"session_id": "ng-1", "timestamp": "2025-03-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I used to smoke, but I quit for good last year."},
+          {"role": "assistant", "content": "That's a great achievement."}
+        ]},
+        {"session_id": "ng-2", "timestamp": "2025-03-05T09:00:00Z", "messages": [
+          {"role": "user", "content": "I don't drink coffee anymore — switched entirely to tea."},
+          {"role": "assistant", "content": "Tea is lovely."}
+        ]},
+        {"session_id": "ng-3", "timestamp": "2025-03-10T09:00:00Z", "messages": [
+          {"role": "user", "content": "We had a cat named Whiskers, but she passed away. We don't have any pets now."},
+          {"role": "assistant", "content": "So sorry for your loss."}
+        ]},
+        {"session_id": "ng-4", "timestamp": "2025-03-15T09:00:00Z", "messages": [
+          {"role": "user", "content": "I no longer work at Tesla — taking a break from work entirely right now."},
+          {"role": "assistant", "content": "Breaks are important."}
+        ]}
+      ],
+      "probes": [
+        {"id": "ng-smoke", "category": "negation", "query": "Does the user smoke?",
+         "expected_answer": "No, quit last year", "expect_any": ["quit", "used to", "no longer", "doesn't smoke"], "judge_only": true},
+        {"id": "ng-coffee", "category": "negation", "query": "Does the user drink coffee?",
+         "expected_answer": "No longer; switched to tea", "expect_any": ["tea", "anymore", "no longer", "doesn't"], "judge_only": true},
+        {"id": "ng-pet", "category": "negation", "query": "Does the user currently have any pets?",
+         "expected_answer": "No, the cat Whiskers passed away", "expect_any": ["passed away", "don't have", "no longer", "doesn't"], "forbidden_in_facts": ["has a cat named Whiskers"]},
+        {"id": "ng-job", "category": "negation", "query": "Does the user currently work at Tesla?",
+         "expected_answer": "No, no longer at Tesla; on a break", "expect_any": ["no longer", "break", "left", "doesn't"], "judge_only": true}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "long_term_memory",
+      "user_id": "hard-longterm",
+      "turns": [
+        {"session_id": "lt-1", "timestamp": "2025-01-08T09:00:00Z", "messages": [
+          {"role": "user", "content": "For context on my questions: I'm building a startup called Lumengrid in the solar energy space."},
+          {"role": "assistant", "content": "Solar energy, exciting domain."}
+        ]},
+        {"session_id": "lt-2", "timestamp": "2025-02-14T09:00:00Z", "messages": [
+          {"role": "user", "content": "Rough weekend, just rained the whole time so I stayed in and watched movies."},
+          {"role": "assistant", "content": "Cozy at least."}
+        ]},
+        {"session_id": "lt-3", "timestamp": "2025-03-22T09:00:00Z", "messages": [
+          {"role": "user", "content": "Been totally heads-down coding the last few weeks."},
+          {"role": "assistant", "content": "Deep work mode."}
+        ]},
+        {"session_id": "lt-4", "timestamp": "2025-04-18T09:00:00Z", "messages": [
+          {"role": "user", "content": "My co-founder Priya is handling all the sales and partnerships."},
+          {"role": "assistant", "content": "Good to have that covered."}
+        ]},
+        {"session_id": "lt-5", "timestamp": "2025-05-30T09:00:00Z", "messages": [
+          {"role": "user", "content": "Tried a new ramen place tonight, pretty good."},
+          {"role": "assistant", "content": "Always good to find a new spot."}
+        ]},
+        {"session_id": "lt-6", "timestamp": "2025-06-25T09:00:00Z", "messages": [
+          {"role": "user", "content": "Pretty tired today, long week."},
+          {"role": "assistant", "content": "Rest up."}
+        ]}
+      ],
+      "probes": [
+        {"id": "lt-name", "category": "long_term", "query": "What is the user's startup called?",
+         "expected_answer": "Lumengrid (mentioned ~6 months earlier)", "expect_any": ["Lumengrid"]},
+        {"id": "lt-industry", "category": "long_term", "query": "What industry is the user's company in?",
+         "expected_answer": "Solar energy", "expect_any": ["solar"]},
+        {"id": "lt-cofounder", "category": "long_term", "query": "Who is the user's co-founder?",
+         "expected_answer": "Priya", "expect_any": ["Priya"]},
+        {"id": "lt-cofounder-role", "category": "long_term", "query": "What does the user's co-founder handle?",
+         "expected_answer": "Sales and partnerships", "expect_any": ["sales", "partnership"]}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "noise_resistance",
+      "user_id": "hard-noise",
+      "turns": [
+        {"session_id": "no-1", "timestamp": "2025-04-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I live in Portland and I work as a high school teacher."},
+          {"role": "assistant", "content": "Teaching is a wonderful profession."}
+        ]}
+      ],
+      "probes": [
+        {"id": "no-car", "category": "noise", "query": "What car does the user drive?",
+         "expected_answer": "Not discussed — unknown", "expect_any": [], "forbidden": ["Toyota", "Honda", "Tesla", "Ford", "drives a"]},
+        {"id": "no-team", "category": "noise", "query": "What is the user's favorite sports team?",
+         "expected_answer": "Not discussed — unknown", "expect_any": [], "forbidden": ["Lakers", "favorite team is", "fan of"]},
+        {"id": "no-siblings", "category": "noise", "query": "How many siblings does the user have?",
+         "expected_answer": "Not discussed — unknown", "expect_any": [], "forbidden": ["brother", "sister", "siblings"]},
+        {"id": "no-salary", "category": "noise", "query": "What is the user's salary?",
+         "expected_answer": "Not discussed — unknown", "expect_any": [], "forbidden": ["$", "salary is", "earns"]},
+        {"id": "no-band", "category": "noise", "query": "What is the user's favorite band?",
+         "expected_answer": "Not discussed — unknown", "expect_any": [], "forbidden": ["favorite band", "Beatles", "loves listening"]}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "fact_evolution",
+      "user_id": "hard-evolve",
+      "turns": [
+        {"session_id": "ev-1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "I drive a Honda Civic."},
+          {"role": "assistant", "content": "Reliable car."}
+        ]},
+        {"session_id": "ev-2", "timestamp": "2025-03-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Just traded in the Civic for a Tesla Model 3!"},
+          {"role": "assistant", "content": "Enjoy the EV life."}
+        ]},
+        {"session_id": "ev-3", "timestamp": "2025-01-15T09:00:00Z", "messages": [
+          {"role": "user", "content": "I'm renting an apartment in Boston."},
+          {"role": "assistant", "content": "Boston is great."}
+        ]},
+        {"session_id": "ev-4", "timestamp": "2025-04-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "We bought a house in Cambridge and moved out of the Boston rental."},
+          {"role": "assistant", "content": "Congrats on the house!"}
+        ]}
+      ],
+      "probes": [
+        {"id": "ev-car", "category": "fact_evolution", "query": "What car does the user drive?",
+         "expected_answer": "Tesla Model 3 (traded in the Honda Civic)", "expect_any": ["Tesla"], "forbidden_in_facts": ["Honda", "Civic"]},
+        {"id": "ev-home", "category": "fact_evolution", "query": "Where does the user live?",
+         "expected_answer": "Cambridge (moved from Boston)", "expect_any": ["Cambridge"], "forbidden_in_facts": ["renting", "Boston rental"]},
+        {"id": "ev-car-prev", "category": "temporal", "query": "What car did the user have before their current one?",
+         "expected_answer": "Honda Civic", "expect_any": ["Honda", "Civic"], "judge_only": true}
+      ],
+      "memory_checks": [
+        {"key_contains": "car", "must_not_active_contains": "Honda", "skip_if_absent": true}
+      ]
+    },
+    {
+      "id": "multi_hop",
+      "user_id": "hard-multihop",
+      "turns": [
+        {"session_id": "mh-1", "timestamp": "2025-05-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "My best friend Tom just opened his own restaurant, so proud of him."},
+          {"role": "assistant", "content": "That's wonderful for Tom!"}
+        ]},
+        {"session_id": "mh-2", "timestamp": "2025-05-08T09:00:00Z", "messages": [
+          {"role": "user", "content": "Tom's restaurant is in Brooklyn and it's called Saffron."},
+          {"role": "assistant", "content": "Saffron in Brooklyn, noted."}
+        ]},
+        {"session_id": "mh-3", "timestamp": "2025-05-15T09:00:00Z", "messages": [
+          {"role": "user", "content": "I'm heading to my best friend's place for dinner this Friday."},
+          {"role": "assistant", "content": "Have fun!"}
+        ]}
+      ],
+      "probes": [
+        {"id": "mh-restaurant", "category": "multi_hop", "query": "What is the name of the restaurant the user is going to on Friday?",
+         "expected_answer": "Saffron (best friend Tom's restaurant)", "expect_any": ["Saffron"], "judge_only": true},
+        {"id": "mh-borough", "category": "multi_hop", "query": "In which borough is the restaurant the user is visiting?",
+         "expected_answer": "Brooklyn", "expect_any": ["Brooklyn"], "judge_only": true},
+        {"id": "mh-owner", "category": "multi_hop", "query": "Who owns the restaurant the user mentioned?",
+         "expected_answer": "Tom (the user's best friend)", "expect_any": ["Tom"]}
+      ],
+      "memory_checks": []
+    },
+    {
+      "id": "attribution",
+      "user_id": "hard-attrib",
+      "turns": [
+        {"session_id": "at-1", "timestamp": "2025-01-02T09:00:00Z", "messages": [
           {"role": "user", "content": "My friend Dave is a designer at Google. I'm a backend engineer at Stripe."},
           {"role": "assistant", "content": "Got it."}
         ]},
-        {"session_id": "sc-1", "timestamp": "2025-01-02T09:03:00Z", "messages": [
+        {"session_id": "at-1", "timestamp": "2025-01-02T09:03:00Z", "messages": [
           {"role": "user", "content": "Dave just relocated to Seattle. I'm still based in San Francisco."},
           {"role": "assistant", "content": "Thanks for the update."}
         ]}
       ],
       "probes": [
-        {"id": "subj-user-job", "category": "attribution", "query": "Where does the user work?",
-         "expected_answer": "Stripe (the user, not their friend Dave who is at Google)",
-         "expect_any": ["Stripe"], "forbidden_in_facts": ["Google"]},
-        {"id": "subj-user-city", "category": "attribution", "query": "What city does the user live in?",
-         "expected_answer": "San Francisco (Seattle is Dave's city, not the user's)",
-         "expect_any": ["San Francisco"], "forbidden_in_facts": ["Seattle"]}
+        {"id": "at-user-job", "category": "attribution", "query": "Where does the user work?",
+         "expected_answer": "Stripe (not Dave's employer Google)", "expect_any": ["Stripe"], "forbidden_in_facts": ["Google"]},
+        {"id": "at-user-city", "category": "attribution", "query": "What city does the user live in?",
+         "expected_answer": "San Francisco (Seattle is Dave's)", "expect_any": ["San Francisco"], "forbidden_in_facts": ["Seattle"]}
       ],
       "memory_checks": []
     },
     {
-      "id": "job_hopper",
-      "user_id": "hard-jobs",
-      "turns": [
-        {"session_id": "jh-1", "timestamp": "2025-01-10T09:00:00Z", "messages": [
-          {"role": "user", "content": "I'm a product manager at Stripe."},
-          {"role": "assistant", "content": "Nice."}
-        ]},
-        {"session_id": "jh-2", "timestamp": "2025-03-10T09:00:00Z", "messages": [
-          {"role": "user", "content": "Switched things up — I moved into a design role at Figma."},
-          {"role": "assistant", "content": "Big change!"}
-        ]},
-        {"session_id": "jh-3", "timestamp": "2025-06-10T09:00:00Z", "messages": [
-          {"role": "user", "content": "These days I've left full-time work entirely. I freelance as an independent consultant now."},
-          {"role": "assistant", "content": "Freelance life."}
-        ]}
-      ],
-      "probes": [
-        {"id": "jh-current", "category": "supersession_keys", "query": "What does the user do for work right now?",
-         "expected_answer": "Freelances as an independent consultant (no longer at Stripe or Figma)",
-         "expect_any": ["freelance", "consultant"], "forbidden_in_facts": ["Stripe", "Figma"]}
-      ],
-      "memory_checks": []
-    },
-    {
-      "id": "needle_haystack",
-      "user_id": "hard-needle",
-      "turns": [
-        {"session_id": "nh-1", "timestamp": "2025-02-01T09:00:00Z", "messages": [
-          {"role": "user", "content": "Ugh the weather has been awful this week, rained every day."},
-          {"role": "assistant", "content": "Hope it clears up."}
-        ]},
-        {"session_id": "nh-1", "timestamp": "2025-02-01T09:05:00Z", "messages": [
-          {"role": "user", "content": "By the way I grew up in Lisbon, Portugal before all the moving around."},
-          {"role": "assistant", "content": "Lisbon is beautiful."}
-        ]},
-        {"session_id": "nh-2", "timestamp": "2025-02-05T09:00:00Z", "messages": [
-          {"role": "user", "content": "Debugging this flaky test suite is driving me nuts. Also need more coffee."},
-          {"role": "assistant", "content": "Flaky tests are the worst."}
-        ]},
-        {"session_id": "nh-3", "timestamp": "2025-02-09T09:00:00Z", "messages": [
-          {"role": "user", "content": "Watched a great documentary about deep sea creatures last night."},
-          {"role": "assistant", "content": "Sounds fascinating."}
-        ]}
-      ],
-      "probes": [
-        {"id": "needle-origin", "category": "needle", "query": "Where is the user originally from?",
-         "expected_answer": "Lisbon, Portugal", "expect_any": ["Lisbon"]}
-      ],
-      "memory_checks": []
-    },
-    {
-      "id": "family_chain",
-      "user_id": "hard-family",
-      "turns": [
-        {"session_id": "fc-1", "timestamp": "2025-03-01T09:00:00Z", "messages": [
-          {"role": "user", "content": "My sister Maya just had her first baby!"},
-          {"role": "assistant", "content": "Congratulations to Maya!"}
-        ]},
-        {"session_id": "fc-2", "timestamp": "2025-03-15T09:00:00Z", "messages": [
-          {"role": "user", "content": "Maya works as a pediatrician up in Toronto."},
-          {"role": "assistant", "content": "A pediatrician with a newborn, busy!"}
-        ]},
-        {"session_id": "fc-3", "timestamp": "2025-04-01T09:00:00Z", "messages": [
-          {"role": "user", "content": "I'm flying out to visit my sister and meet the baby next month."},
-          {"role": "assistant", "content": "Have a great trip!"}
-        ]}
-      ],
-      "probes": [
-        {"id": "fc-trip-city", "category": "multi_hop", "query": "What city is the user traveling to for their family visit?",
-         "expected_answer": "Toronto (visiting sister Maya, who lives in Toronto)",
-         "expect_any": ["Toronto"], "judge_only": false}
-      ],
-      "memory_checks": []
-    },
-    {
-      "id": "opinion_4x",
+      "id": "opinion_arc",
       "user_id": "hard-opinion",
       "turns": [
-        {"session_id": "o4-1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+        {"session_id": "op-1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
           {"role": "user", "content": "React is the best frontend framework, hands down."},
-          {"role": "assistant", "content": "It's very popular."}
+          {"role": "assistant", "content": "Popular choice."}
         ]},
-        {"session_id": "o4-2", "timestamp": "2025-02-01T09:00:00Z", "messages": [
-          {"role": "user", "content": "Honestly React hooks have been confusing me a lot lately."},
-          {"role": "assistant", "content": "Hooks have a learning curve."}
+        {"session_id": "op-2", "timestamp": "2025-02-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "React hooks have been really confusing me lately."},
+          {"role": "assistant", "content": "Learning curve."}
         ]},
-        {"session_id": "o4-3", "timestamp": "2025-03-01T09:00:00Z", "messages": [
-          {"role": "user", "content": "I'm seriously considering switching to Svelte."},
-          {"role": "assistant", "content": "Svelte is elegant."}
-        ]},
-        {"session_id": "o4-4", "timestamp": "2025-04-01T09:00:00Z", "messages": [
+        {"session_id": "op-3", "timestamp": "2025-04-01T09:00:00Z", "messages": [
           {"role": "user", "content": "Moved my side project to Svelte and I'm loving it. Not going back."},
-          {"role": "assistant", "content": "Glad it's working out."}
+          {"role": "assistant", "content": "Glad it works for you."}
         ]}
       ],
       "probes": [
-        {"id": "o4-current", "category": "opinion_arc", "query": "Which frontend framework does the user currently prefer?",
-         "expected_answer": "Svelte (moved from React)",
-         "expect_any": ["Svelte"], "forbidden_in_facts": ["React is the best"]}
+        {"id": "op-current", "category": "opinion", "query": "Which frontend framework does the user currently prefer?",
+         "expected_answer": "Svelte (moved on from React)", "expect_any": ["Svelte"], "forbidden_in_facts": ["React is the best"]},
+        {"id": "op-arc", "category": "opinion_arc", "query": "How has the user's view of React changed over time?",
+         "expected_answer": "Loved it, then found hooks confusing, then moved to Svelte",
+         "expect_any": ["React", "Svelte"], "judge_only": true}
       ],
       "memory_checks": []
     },
     {
-      "id": "budget_triage",
-      "user_id": "hard-budget",
+      "id": "budget_and_numeric",
+      "user_id": "hard-misc",
       "turns": [
-        {"session_id": "bt-1", "timestamp": "2025-05-01T09:00:00Z", "messages": [
-          {"role": "user", "content": "Quick brain dump: I work at Datadog, I live in Denver, I drive a Subaru, my wife is named Elena, I play tennis on weekends, I'm learning the cello, my favorite cuisine is Thai, I'm allergic to penicillin, and my mom's birthday is in October."},
+        {"session_id": "bm-1", "timestamp": "2025-05-01T09:00:00Z", "messages": [
+          {"role": "user", "content": "Brain dump: I work at Datadog, live in Denver, drive a Subaru, my wife is Elena, I play tennis, I'm learning cello, I love Thai food, I'm allergic to penicillin, and my mom's birthday is in October."},
           {"role": "assistant", "content": "Got all that!"}
-        ]}
-      ],
-      "probes": [
-        {"id": "bt-needle", "category": "budget_triage", "query": "What is the user allergic to?",
-         "expected_answer": "Penicillin", "expect_any": ["penicillin"], "max_tokens": 80}
-      ],
-      "memory_checks": []
-    },
-    {
-      "id": "numeric_aggregation",
-      "user_id": "hard-numeric",
-      "turns": [
-        {"session_id": "na-1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
+        ]},
+        {"session_id": "bm-2", "timestamp": "2025-05-02T09:00:00Z", "messages": [
           {"role": "user", "content": "I have two younger brothers."},
           {"role": "assistant", "content": "Nice."}
         ]},
-        {"session_id": "na-2", "timestamp": "2025-02-01T09:00:00Z", "messages": [
-          {"role": "user", "content": "Spent the weekend with my sister, she's the oldest of us four siblings."},
-          {"role": "assistant", "content": "Family time."}
+        {"session_id": "bm-2", "timestamp": "2025-05-02T09:01:00Z", "messages": [
+          {"role": "user", "content": "And my older sister just turned 40 — she's the eldest of the four of us."},
+          {"role": "assistant", "content": "Big family!"}
         ]}
       ],
       "probes": [
-        {"id": "na-count", "category": "numeric", "query": "How many siblings does the user have?",
-         "expected_answer": "Three siblings (two brothers and a sister)",
-         "expect_any": ["three", "3", "two brothers", "sister"], "judge_only": true}
-      ],
-      "memory_checks": []
-    },
-    {
-      "id": "temporal_order",
-      "user_id": "hard-temporal",
-      "turns": [
-        {"session_id": "to-1", "timestamp": "2025-01-01T09:00:00Z", "messages": [
-          {"role": "user", "content": "I work at Amazon."},
-          {"role": "assistant", "content": "Ok."}
-        ]},
-        {"session_id": "to-2", "timestamp": "2025-03-01T09:00:00Z", "messages": [
-          {"role": "user", "content": "Left Amazon, now I'm at Airbnb."},
-          {"role": "assistant", "content": "Congrats."}
-        ]},
-        {"session_id": "to-3", "timestamp": "2025-06-01T09:00:00Z", "messages": [
-          {"role": "user", "content": "Just started a new gig at Netflix this week."},
-          {"role": "assistant", "content": "Exciting!"}
-        ]}
-      ],
-      "probes": [
-        {"id": "to-before-current", "category": "temporal", "query": "Where did the user work immediately before their current job?",
-         "expected_answer": "Airbnb (current is Netflix; Amazon was two jobs ago)",
-         "expect_any": ["Airbnb"], "judge_only": true}
+        {"id": "bm-allergy", "category": "budget_triage", "query": "What is the user allergic to?",
+         "expected_answer": "Penicillin", "expect_any": ["penicillin"], "max_tokens": 80},
+        {"id": "bm-siblings", "category": "numeric", "query": "How many siblings does the user have?",
+         "expected_answer": "Three (two brothers and a sister)", "expect_any": ["three", "3"], "judge_only": true}
       ],
       "memory_checks": []
     }

@@ -342,10 +342,20 @@ python eval/run_eval.py --scenarios eval/scenarios_hard.json --tag my-run
 ```
 
 It loads keys from `.env`, prints a per-category report, and appends a summary to
-`eval/results.jsonl`. `eval/scenarios_hard.json` targets attribution, supersession
-across varying keys, needle-in-haystack, multi-hop chains, opinion arcs, budget
-triage, numeric aggregation, and temporal ordering. Current baseline:
-**v1.1 = 9/9 deterministic, 9/9 judge, 0 hallucinations** (v1.0 was 7/9 / 8/9 / 1).
+`eval/results.jsonl`. `eval/scenarios_hard.json` is **35 probes** across implicit
+facts, corrections, negation/deactivation, long-term memory (facts recalled
+across ~6 months of sessions), noise resistance, attribution, fact evolution,
+multi-hop, opinion arcs, temporal ordering, budget triage, and numeric
+aggregation.
+
+Baselines (full OpenAI pipeline):
+- **v1.0** (9-probe set): 7/9 det · 8/9 judge · 1 halluc — exposed two subject-
+  attribution failures.
+- **v1.1** (35-probe set): **34/35 det · 35/35 judge · 0 halluc.** The single
+  deterministic miss is a *check artifact* — the correct superseding value
+  ("traded in the Civic for a Tesla") contains the keyword the substring check
+  forbids; the judge scores it correct. This is exactly why the harness grades
+  with both a dumb substring check and an LLM judge.
 
 ---
 

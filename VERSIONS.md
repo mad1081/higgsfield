@@ -32,6 +32,13 @@ place (adds the `subject` column).
 `"sister maya"`); multi-hop works by surfacing related facts rather than explicit
 entity linking.
 
+**Expanded eval (`eval-35probes` tag):** the adversarial fixture grew to **35
+probes** across implicit facts, corrections, negation, long-term memory, noise
+resistance, and the existing categories. v1.1 baseline on the 35-probe set:
+**34/35 deterministic · 35/35 judge · 0 hallucinations**. The one deterministic
+miss is a substring-check artifact (the correct value "traded in the Civic for a
+Tesla" contains a forbidden keyword); the judge scores it correct.
+
 ---
 
 ## v1.0 — Initial complete service
